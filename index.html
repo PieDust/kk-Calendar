@@ -6,11 +6,27 @@
 <title>KK Calendar</title>
 <style>
   :root {
-    color-scheme: dark;
+    color-scheme: light;
     --primary: #800020;
     --primary-hover: #5c0018;
-    --primary-tint: #3a0f1a;
+    --primary-tint: #f3e6ea;
     --accent: #b3324f;
+    --bg: #f4f5f7;
+    --panel: #fff;
+    --cell: #fff;
+    --cell-other: #fafafa;
+    --cell-hover: #fbeff2;
+    --border: #e3e5ea;
+    --text: #222;
+    --muted: #777;
+    --chip: #f2d4dc;
+    --event-bg: #f7f8fc;
+    --input-bg: #fff;
+    --danger: #c62828;
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --primary-tint: #3a0f1a;
     --bg: #121212;
     --panel: #1e1e1e;
     --cell: #1e1e1e;
@@ -168,10 +184,19 @@
   }
   .empty { color: var(--muted); font-size: 14px; }
 </style>
+<script>
+  // Apply the saved theme before the page paints to avoid a flash.
+  (function () {
+    const saved = localStorage.getItem("kk-theme");
+    const theme = saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
 </head>
 <body>
 <header>
   <h1>KK Calendar</h1>
+  <button id="themeBtn" type="button">Dark mode</button>
   <button id="todayBtn">Today</button>
 </header>
 
@@ -425,6 +450,18 @@
     viewMonth = t.getMonth();
     setSelected(todayKey());
   });
+
+  // Theme toggle
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    document.getElementById("themeBtn").textContent = theme === "dark" ? "Light mode" : "Dark mode";
+  }
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    localStorage.setItem("kk-theme", next);
+    applyTheme(next);
+  });
+  applyTheme(document.documentElement.getAttribute("data-theme"));
 
   // Initial state
   const now = new Date();
