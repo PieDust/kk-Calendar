@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KK Calendar</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f4f5f7;
+    color: #222;
+  }
+  header {
+    background: #3f51b5;
+    color: #fff;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  header button {
+    background: #fff;
+    color: #3f51b5;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  header button:hover { background: #e8eaf6; }
+  main {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+    padding: 20px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: #fff;
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  .month-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .month-nav h2 { flex: 1; margin: 0; font-size: 18px; }
+  .month-nav button {
+    border: 1px solid #ccc;
+    background: #fff;
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .dow {
+    text-align: center;
+    font-size: 12px;
+    color: #777;
+    padding: 4px 0;
+    font-weight: 600;
+  }
+  .day {
+    min-height: 84px;
+    border: 1px solid #e3e5ea;
+    border-radius: 6px;
+    padding: 4px;
+    cursor: pointer;
+    background: #fff;
+    overflow: hidden;
+    font-size: 13px;
+  }
+  .day:hover { background: #f0f2ff; }
+  .day.other { color: #aaa; background: #fafafa; }
+  .day.today .num {
+    background: #3f51b5;
+    color: #fff;
+    border-radius: 50%;
+    padding: 1px 6px;
+  }
+  .day.selected { border-color: #3f51b5; box-shadow: inset 0 0 0 1px #3f51b5; }
+  .chip {
+    background: #c5cae9;
+    border-radius: 4px;
+    padding: 1px 4px;
+    margin-top: 2px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  h3 { margin: 0 0 10px; font-size: 16px; }
+  form { display: grid; gap: 8px; margin-bottom: 18px; }
+  label { font-size: 12px; color: #555; display: grid; gap: 4px; }
+  input, textarea {
+    font: inherit;
+    padding: 7px 9px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+  }
+  textarea { resize: vertical; min-height: 48px; }
+  .add-btn {
+    background: #3f51b5;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 9px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .add-btn:hover { background: #303f9f; }
+  .event {
+    border-left: 4px solid #3f51b5;
+    background: #f7f8fc;
+    padding: 8px 10px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    display: flex;
+    gap: 8px;
+  }
+  .event .info { flex: 1; }
+  .event .time { font-size: 12px; color: #555; }
+  .event .notes { font-size: 13px; color: #444; white-space: pre-wrap; margin-top: 4px; }
+  .event button {
+    background: none;
+    border: none;
+    color: #c62828;
+    cursor: pointer;
+    font-size: 16px;
+    align-self: flex-start;
+  }
+  .empty { color: #888; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KK Calendar</h1>
+  <button id="todayBtn">Today</button>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="month-nav">
+      <button id="prevBtn">&larr;</button>
+      <h2 id="monthTitle"></h2>
+      <button id="nextBtn">&rarr;</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="panel">
+    <h3 id="selectedTitle"></h3>
+
+    <form id="eventForm">
+      <label>Title
+        <input type="text" id="title" required placeholder="Event name">
+      </label>
+      <label>Date
+        <input type="date" id="date" required>
+      </label>
+      <label>Time (optional)
+        <input type="time" id="time">
+      </label>
+      <label>Notes (optional)
+        <textarea id="notes" placeholder="Details..."></textarea>
+      </label>
+      <button class="add-btn" type="submit">Add event</button>
+    </form>
+
+    <div id="eventList"></div>
+  </section>
+</main>
+
+<script>
+  const STORAGE_KEY = "kk-calendar-events";
+  let events = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+  let viewYear, viewMonth;
+  let selectedKey;
+
+  const pad = n => String(n).padStart(2, "0");
+  const keyOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+  const todayKey = () => {
+    const t = new Date();
+    return keyOf(t.getFullYear(), t.getMonth(), t.getDate());
+  };
+
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+  }
+
+  function setSelected(key) {
+    selectedKey = key;
+    const [y, m] = key.split("-").map(Number);
+    if (m - 1 !== viewMonth || y !== viewYear) {
+      viewYear = y;
+      viewMonth = m - 1;
+    }
+    document.getElementById("date").value = key;
+    render();
+  }
+
+  function render() {
+    const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    document.getElementById("monthTitle").textContent = `${monthNames[viewMonth]} ${viewYear}`;
+
+    const grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(d => {
+      const el = document.createElement("div");
+      el.className = "dow";
+      el.textContent = d;
+      grid.appendChild(el);
+    });
+
+    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const daysInPrev = new Date(viewYear, viewMonth, 0).getDate();
+    const today = todayKey();
+
+    // 42 cells = 6 weeks
+    for (let i = 0; i < 42; i++) {
+      let y = viewYear, m = viewMonth, d;
+      let other = false;
+      if (i < firstDow) {
+        d = daysInPrev - firstDow + i + 1;
+        m = viewMonth - 1;
+        if (m < 0) { m = 11; y--; }
+        other = true;
+      } else if (i >= firstDow + daysInMonth) {
+        d = i - firstDow - daysInMonth + 1;
+        m = viewMonth + 1;
+        if (m > 11) { m = 0; y++; }
+        other = true;
+      } else {
+        d = i - firstDow + 1;
+      }
+
+      const key = keyOf(y, m, d);
+      const cell = document.createElement("div");
+      cell.className = "day";
+      if (other) cell.classList.add("other");
+      if (key === today) cell.classList.add("today");
+      if (key === selectedKey) cell.classList.add("selected");
+
+      const num = document.createElement("div");
+      num.className = "num";
+      num.textContent = d;
+      cell.appendChild(num);
+
+      events
+        .filter(e => e.date === key)
+        .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
+        .slice(0, 3)
+        .forEach(e => {
+          const chip = document.createElement("div");
+          chip.className = "chip";
+          chip.textContent = (e.time ? e.time + " " : "") + e.title;
+          cell.appendChild(chip);
+        });
+
+      cell.addEventListener("click", () => setSelected(key));
+      grid.appendChild(cell);
+    }
+
+    renderList();
+  }
+
+  function renderList() {
+    const title = document.getElementById("selectedTitle");
+    const list = document.getElementById("eventList");
+    const [y, m, d] = selectedKey.split("-").map(Number);
+    title.textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+
+    const dayEvents = events
+      .filter(e => e.date === selectedKey)
+      .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+
+    list.innerHTML = "";
+    if (dayEvents.length === 0) {
+      list.innerHTML = '<p class="empty">No events on this day.</p>';
+      return;
+    }
+
+    dayEvents.forEach(e => {
+      const row = document.createElement("div");
+      row.className = "event";
+
+      const info = document.createElement("div");
+      info.className = "info";
+      const t = document.createElement("div");
+      t.style.fontWeight = "600";
+      t.textContent = e.title;
+      info.appendChild(t);
+      if (e.time) {
+        const tm = document.createElement("div");
+        tm.className = "time";
+        tm.textContent = e.time;
+        info.appendChild(tm);
+      }
+      if (e.notes) {
+        const n = document.createElement("div");
+        n.className = "notes";
+        n.textContent = e.notes;
+        info.appendChild(n);
+      }
+
+      const del = document.createElement("button");
+      del.title = "Delete event";
+      del.textContent = "\u00d7";
+      del.addEventListener("click", () => {
+        events = events.filter(x => x.id !== e.id);
+        save();
+        render();
+      });
+
+      row.appendChild(info);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  document.getElementById("eventForm").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const title = document.getElementById("title").value.trim();
+    const date = document.getElementById("date").value;
+    const time = document.getElementById("time").value;
+    const notes = document.getElementById("notes").value.trim();
+    if (!title || !date) return;
+
+    events.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title, date, time, notes });
+    save();
+
+    document.getElementById("title").value = "";
+    document.getElementById("time").value = "";
+    document.getElementById("notes").value = "";
+    setSelected(date);
+  });
+
+  document.getElementById("prevBtn").addEventListener("click", () => {
+    viewMonth--;
+    if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+    render();
+  });
+  document.getElementById("nextBtn").addEventListener("click", () => {
+    viewMonth++;
+    if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    render();
+  });
+  document.getElementById("todayBtn").addEventListener("click", () => {
+    const t = new Date();
+    viewYear = t.getFullYear();
+    viewMonth = t.getMonth();
+    setSelected(todayKey());
+  });
+
+  // Initial state
+  const now = new Date();
+  viewYear = now.getFullYear();
+  viewMonth = now.getMonth();
+  setSelected(todayKey());
+</script>
+</body>
+</html>
