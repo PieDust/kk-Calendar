@@ -228,6 +228,12 @@
     padding-left: 0;
     padding-right: 0;
   }
+  #date { width: auto; justify-self: start; padding-right: 12px; }
+  .date-time { display: flex; align-items: flex-end; gap: 16px; }
+  .date-time label { flex: 0 0 auto; }
+  .date-time #time { width: auto; padding-right: 12px; }
+  #date::-webkit-calendar-picker-indicator,
+  #time::-webkit-calendar-picker-indicator { margin-right: -14px; }
   #eventForm input:not(#date):not(#time):focus,
   #eventForm textarea:focus {
     outline: none;
@@ -282,12 +288,14 @@
       <label>Title
         <input type="text" id="title" required placeholder="Event name">
       </label>
-      <label>Date
-        <input type="date" id="date" required>
-      </label>
-      <label>Time (optional)
-        <input type="time" id="time">
-      </label>
+      <div class="date-time">
+        <label>Date
+          <input type="date" id="date" required>
+        </label>
+        <label>Time (optional)
+          <input type="time" id="time">
+        </label>
+      </div>
       <label>Location (optional)
         <input type="text" id="location" placeholder="Where">
       </label>
