@@ -22,7 +22,7 @@
     --text: #222;
     --muted: #777;
     --chip: #f2d4dc;
-    --event-bg: #f7f8fc;
+    --event-bg: #e3e9f1;
     --input-bg: #fff;
     --danger: #c62828;
   }
@@ -70,6 +70,15 @@
     cursor: pointer;
   }
   header button:hover { background: #f3e6ea; }
+  header button.icon-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  header button.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   main {
     display: grid;
     grid-template-columns: 2fr 1fr;
@@ -78,12 +87,15 @@
     max-width: 1100px;
     margin: 0 auto;
   }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; }
+    .month-nav h2 { font-size: 20px; }
+  }
   .panel {
-    background: var(--panel);
+    background: var(--bg);
     border-radius: 10px;
     padding: 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.5);
+    box-shadow: none;
   }
   .month-nav {
     display: flex;
@@ -91,11 +103,11 @@
     gap: 8px;
     margin-bottom: 12px;
   }
-  .month-nav h2 { flex: 1; margin: 0; font-size: 30px; font-weight: 400; }
+  .month-nav h2 { flex: 1; margin: 0; font-size: 24px; font-weight: 400; }
   .calendar { background: var(--bg); box-shadow: none; padding: 16px 8px; }
   .month-nav button {
-    border: 1px solid var(--border);
-    background: var(--panel);
+    border: none;
+    background: transparent;
     color: var(--text);
     border-radius: 6px;
     padding: 4px 10px;
@@ -191,6 +203,22 @@
     align-self: flex-start;
   }
   .empty { color: var(--muted); font-size: 14px; }
+  [hidden] { display: none !important; }
+  dialog.day-dialog {
+    border: none;
+    border-radius: 14px;
+    background: var(--panel);
+    color: var(--text);
+    width: min(420px, calc(100vw - 32px));
+    padding: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  }
+  dialog.day-dialog::backdrop { background: rgba(0,0,0,.35); }
+  .dd-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .dd-head h3 { flex: 1; margin: 0; }
+  .dd-head button { background: none; border: none; font-size: 22px; color: var(--muted); cursor: pointer; }
+  #dd-form { margin-top: 12px; }
+  #dd-show-form { width: 100%; }
 </style>
 <script>
   // Apply the saved theme before the page paints to avoid a flash.
@@ -204,7 +232,7 @@
 <body>
 <header>
   <h1>KK Calendar</h1>
-  <button id="themeBtn" type="button">Dark mode</button>
+  <button id="themeBtn" type="button" class="icon-btn" aria-label="Toggle dark mode"></button>
   <button id="todayBtn">Today</button>
 </header>
 
@@ -240,6 +268,27 @@
     <div id="eventList"></div>
   </section>
 </main>
+
+<dialog id="dayDialog" class="day-dialog">
+  <div class="dd-head">
+    <h3 id="dd-heading"></h3>
+    <button type="button" id="dd-close" aria-label="Close">&times;</button>
+  </div>
+  <div id="dd-events"></div>
+  <button type="button" id="dd-show-form" class="add-btn">Add event</button>
+  <form id="dd-form" hidden>
+    <label>Title
+      <input type="text" id="dd-title" required placeholder="Event name">
+    </label>
+    <label>Time (optional)
+      <input type="time" id="dd-time">
+    </label>
+    <label>Notes (optional)
+      <textarea id="dd-notes" placeholder="Details..."></textarea>
+    </label>
+    <button class="add-btn" type="submit">Add event</button>
+  </form>
+</dialog>
 
 <script>
   const SUPABASE_URL = "https://ypbwecxrdqcgppibyirw.supabase.co";
@@ -314,31 +363,20 @@
 
     const firstDow = new Date(viewYear, viewMonth, 1).getDay();
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const daysInPrev = new Date(viewYear, viewMonth, 0).getDate();
     const today = todayKey();
 
-    // 42 cells = 6 weeks
-    for (let i = 0; i < 42; i++) {
-      let y = viewYear, m = viewMonth, d;
-      let other = false;
-      if (i < firstDow) {
-        d = daysInPrev - firstDow + i + 1;
-        m = viewMonth - 1;
-        if (m < 0) { m = 11; y--; }
-        other = true;
-      } else if (i >= firstDow + daysInMonth) {
-        d = i - firstDow - daysInMonth + 1;
-        m = viewMonth + 1;
-        if (m > 11) { m = 0; y++; }
-        other = true;
-      } else {
-        d = i - firstDow + 1;
+    // Only this month's days; leading blanks keep the weekday columns aligned,
+    // and trailing rows are trimmed to the weeks the month actually uses.
+    const totalCells = Math.ceil((firstDow + daysInMonth) / 7) * 7;
+    for (let i = 0; i < totalCells; i++) {
+      if (i < firstDow || i >= firstDow + daysInMonth) {
+        grid.appendChild(document.createElement("div"));
+        continue;
       }
-
-      const key = keyOf(y, m, d);
+      const d = i - firstDow + 1;
+      const key = keyOf(viewYear, viewMonth, d);
       const cell = document.createElement("div");
       cell.className = "day";
-      if (other) cell.classList.add("other");
       if (key === today) cell.classList.add("today");
       if (key === selectedKey) cell.classList.add("selected");
 
@@ -358,7 +396,7 @@
           cell.appendChild(chip);
         });
 
-      cell.addEventListener("click", () => setSelected(key));
+      cell.addEventListener("click", () => { setSelected(key); openDay(key); });
       grid.appendChild(cell);
     }
 
@@ -443,6 +481,103 @@
     setSelected(date);
   });
 
+  // Day pop-up: shows the day's events, or straight to the add form if the day is empty.
+  let dialogKey = null;
+  const dayDialog = document.getElementById("dayDialog");
+  const ddForm = document.getElementById("dd-form");
+  const ddShowBtn = document.getElementById("dd-show-form");
+
+  function openDay(key) {
+    dialogKey = key;
+    const [y, m, d] = key.split("-").map(Number);
+    document.getElementById("dd-heading").textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    renderDialog();
+    dayDialog.showModal();
+  }
+
+  function renderDialog() {
+    const list = document.getElementById("dd-events");
+    list.innerHTML = "";
+    const dayEvents = events
+      .filter(e => e.date === dialogKey)
+      .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+
+    dayEvents.forEach(e => {
+      const row = document.createElement("div");
+      row.className = "event";
+
+      const info = document.createElement("div");
+      info.className = "info";
+      const t = document.createElement("div");
+      t.style.fontWeight = "600";
+      t.textContent = e.title;
+      info.appendChild(t);
+      if (e.time) {
+        const tm = document.createElement("div");
+        tm.className = "time";
+        tm.textContent = e.time;
+        info.appendChild(tm);
+      }
+      if (e.notes) {
+        const n = document.createElement("div");
+        n.className = "notes";
+        n.textContent = e.notes;
+        info.appendChild(n);
+      }
+
+      const del = document.createElement("button");
+      del.title = "Delete event";
+      del.textContent = "\u00d7";
+      del.addEventListener("click", async () => {
+        try {
+          await deleteEvent(e.id);
+          render();
+          renderDialog();
+        } catch (err) {
+          alert("Could not delete the event. Check your connection and try again.");
+        }
+      });
+
+      row.appendChild(info);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+
+    // Empty day: go straight to the add form. Otherwise offer an "Add event" button.
+    const empty = dayEvents.length === 0;
+    ddForm.hidden = !empty;
+    ddShowBtn.hidden = empty;
+    if (empty) document.getElementById("dd-title").focus();
+  }
+
+  ddShowBtn.addEventListener("click", () => {
+    ddForm.hidden = false;
+    ddShowBtn.hidden = true;
+    document.getElementById("dd-title").focus();
+  });
+  document.getElementById("dd-close").addEventListener("click", () => dayDialog.close());
+
+  ddForm.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const title = document.getElementById("dd-title").value.trim();
+    const time = document.getElementById("dd-time").value;
+    const notes = document.getElementById("dd-notes").value.trim();
+    if (!title) return;
+
+    try {
+      await addEvent({ title, date: dialogKey, time: time || null, notes: notes || null });
+    } catch (err) {
+      alert("Could not save the event. Check your connection and try again.");
+      return;
+    }
+
+    document.getElementById("dd-title").value = "";
+    document.getElementById("dd-time").value = "";
+    document.getElementById("dd-notes").value = "";
+    dayDialog.close();
+    setSelected(dialogKey);
+  });
+
   document.getElementById("prevBtn").addEventListener("click", () => {
     viewMonth--;
     if (viewMonth < 0) { viewMonth = 11; viewYear--; }
@@ -463,7 +598,12 @@
   // Theme toggle
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
-    document.getElementById("themeBtn").textContent = theme === "dark" ? "Light mode" : "Dark mode";
+    const btn = document.getElementById("themeBtn");
+    // Show the mode you will switch to: sun in dark mode, moon in light mode.
+    btn.innerHTML = theme === "dark"
+      ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+    btn.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
   }
   document.getElementById("themeBtn").addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
