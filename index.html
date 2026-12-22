@@ -25,25 +25,39 @@
     --event-bg: #e3e9f1;
     --input-bg: #fff;
     --danger: #c62828;
+    --sel-text: #fff;
   }
   [data-theme="dark"] {
     color-scheme: dark;
-    --primary-tint: #3a0f1a;
-    --bg: #121212;
-    --panel: #1e1e1e;
-    --cell: #1e1e1e;
-    --cell-other: #161616;
-    --cell-hover: #2a1419;
-    --border: #333;
-    --text: #e6e6e6;
-    --muted: #9a9a9a;
-    --chip: #5a1a2a;
-    --event-bg: #262626;
-    --input-bg: #2a2a2a;
-    --danger: #ff6b6b;
-    --pill: #2e3440;
-    --sel: #3b8fd1;
+    --primary: #27374d;
+    --primary-hover: #526d82;
+    --primary-tint: #27374d;
+    --accent: #9db2bf;
+    --bg: #1d2a3d;
+    --panel: #27374d;
+    --cell: #1d2a3d;
+    --cell-other: #1d2a3d;
+    --cell-hover: #27374d;
+    --border: #526d82;
+    --text: #dde6ed;
+    --muted: #c3d0da;
+    --chip: #27374d;
+    --event-bg: #27374d;
+    --input-bg: #1d2a3d;
+    --danger: #f2a7a0;
+    --pill: #526d82;
+    --sel: #9db2bf;
+    --sel-text: #1d2a3d;
   }
+  [data-theme="dark"] .panel:not(.calendar) {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0,0,0,.35);
+  }
+  [data-theme="dark"] .add-btn { background: var(--accent); color: var(--sel-text); }
+  [data-theme="dark"] .event { background: transparent; border: 1px solid var(--border); border-left-width: 1px; }
+  [data-theme="dark"] input::placeholder,
+  [data-theme="dark"] textarea::placeholder { color: var(--accent); opacity: 1; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -141,13 +155,13 @@
     height: 30px;
     line-height: 30px;
     border-radius: 15px;
-    background: var(--pill);
+    background: transparent;
     color: var(--text);
   }
   .day.other .num { background: transparent; color: var(--muted); }
   .day.today .num { box-shadow: inset 0 0 0 2px var(--sel); }
-  .day.selected .num { background: var(--sel); color: #fff; box-shadow: none; }
-  .day.other.selected .num { background: var(--sel); color: #fff; }
+  .day.selected .num { background: var(--sel); color: var(--sel-text); box-shadow: none; }
+  .day.other.selected .num { background: var(--sel); color: var(--sel-text); }
   .chip {
     background: var(--chip);
     color: var(--text);
@@ -176,7 +190,7 @@
     background: var(--primary);
     color: #fff;
     border: none;
-    border-radius: 6px;
+    border-radius: 999px;
     padding: 9px;
     font-size: 14px;
     cursor: pointer;
@@ -204,6 +218,21 @@
   }
   .empty { color: var(--muted); font-size: 14px; }
   [hidden] { display: none !important; }
+  /* Form panel: underline-only fields, except date and time which keep their box. */
+  #eventForm input:not(#date):not(#time),
+  #eventForm textarea {
+    border: none;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  #eventForm input:not(#date):not(#time):focus,
+  #eventForm textarea:focus {
+    outline: none;
+    border-bottom: 2px solid var(--accent);
+  }
   dialog.day-dialog {
     border: none;
     border-radius: 14px;
@@ -259,6 +288,12 @@
       <label>Time (optional)
         <input type="time" id="time">
       </label>
+      <label>Location (optional)
+        <input type="text" id="location" placeholder="Where">
+      </label>
+      <label>URL (optional)
+        <input type="url" id="url" placeholder="https://">
+      </label>
       <label>Notes (optional)
         <textarea id="notes" placeholder="Details..."></textarea>
       </label>
@@ -282,6 +317,12 @@
     </label>
     <label>Time (optional)
       <input type="time" id="dd-time">
+    </label>
+    <label>Location (optional)
+      <input type="text" id="dd-location" placeholder="Where">
+    </label>
+    <label>URL (optional)
+      <input type="url" id="dd-url" placeholder="https://">
     </label>
     <label>Notes (optional)
       <textarea id="dd-notes" placeholder="Details..."></textarea>
@@ -406,6 +447,11 @@
   function renderList() {
     const title = document.getElementById("selectedTitle");
     const list = document.getElementById("eventList");
+    if (!selectedKey) {
+      title.textContent = "No day selected";
+      list.innerHTML = "";
+      return;
+    }
     const [y, m, d] = selectedKey.split("-").map(Number);
     title.textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
@@ -434,6 +480,21 @@
         tm.className = "time";
         tm.textContent = e.time;
         info.appendChild(tm);
+      }
+      if (e.location) {
+        const lo = document.createElement("div");
+        lo.className = "time";
+        lo.textContent = e.location;
+        info.appendChild(lo);
+      }
+      if (e.url && /^https?:\/\//i.test(e.url)) {
+        const a = document.createElement("a");
+        a.className = "time";
+        a.href = e.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = e.url;
+        info.appendChild(a);
       }
       if (e.notes) {
         const n = document.createElement("div");
@@ -469,7 +530,12 @@
     if (!title || !date) return;
 
     try {
-      await addEvent({ title, date, time: time || null, notes: notes || null });
+      const locVal = document.getElementById("location").value.trim();
+      const urlVal = document.getElementById("url").value.trim();
+      const extra = {};
+      if (locVal) extra.location = locVal;
+      if (urlVal) extra.url = urlVal;
+      await addEvent({ title, date, time: time || null, notes: notes || null, ...extra });
     } catch (err) {
       alert("Could not save the event. Check your connection and try again.");
       return;
@@ -478,6 +544,8 @@
     document.getElementById("title").value = "";
     document.getElementById("time").value = "";
     document.getElementById("notes").value = "";
+    document.getElementById("location").value = "";
+    document.getElementById("url").value = "";
     setSelected(date);
   });
 
@@ -518,6 +586,21 @@
         tm.textContent = e.time;
         info.appendChild(tm);
       }
+      if (e.location) {
+        const lo = document.createElement("div");
+        lo.className = "time";
+        lo.textContent = e.location;
+        info.appendChild(lo);
+      }
+      if (e.url && /^https?:\/\//i.test(e.url)) {
+        const a = document.createElement("a");
+        a.className = "time";
+        a.href = e.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = e.url;
+        info.appendChild(a);
+      }
       if (e.notes) {
         const n = document.createElement("div");
         n.className = "notes";
@@ -525,21 +608,7 @@
         info.appendChild(n);
       }
 
-      const del = document.createElement("button");
-      del.title = "Delete event";
-      del.textContent = "\u00d7";
-      del.addEventListener("click", async () => {
-        try {
-          await deleteEvent(e.id);
-          render();
-          renderDialog();
-        } catch (err) {
-          alert("Could not delete the event. Check your connection and try again.");
-        }
-      });
-
       row.appendChild(info);
-      row.appendChild(del);
       list.appendChild(row);
     });
 
@@ -565,7 +634,12 @@
     if (!title) return;
 
     try {
-      await addEvent({ title, date: dialogKey, time: time || null, notes: notes || null });
+      const locVal = document.getElementById("dd-location").value.trim();
+      const urlVal = document.getElementById("dd-url").value.trim();
+      const extra = {};
+      if (locVal) extra.location = locVal;
+      if (urlVal) extra.url = urlVal;
+      await addEvent({ title, date: dialogKey, time: time || null, notes: notes || null, ...extra });
     } catch (err) {
       alert("Could not save the event. Check your connection and try again.");
       return;
@@ -574,8 +648,28 @@
     document.getElementById("dd-title").value = "";
     document.getElementById("dd-time").value = "";
     document.getElementById("dd-notes").value = "";
+    document.getElementById("dd-location").value = "";
+    document.getElementById("dd-url").value = "";
     dayDialog.close();
     setSelected(dialogKey);
+  });
+
+  // Clicking outside the selected day, the pop-up and the event form clears the selection.
+  function clearSelection() {
+    selectedKey = null;
+    render();
+  }
+  document.addEventListener("click", e => {
+    if (!selectedKey) return;
+    const t = e.target;
+    if (t.closest(".day")) return;
+    if (dayDialog.open) {
+      if (t !== dayDialog) return; // a click inside the pop-up
+      dayDialog.close(); // a click on the backdrop closes it
+    } else if (t.closest("#eventForm, #eventList")) {
+      return;
+    }
+    clearSelection();
   });
 
   document.getElementById("prevBtn").addEventListener("click", () => {
